@@ -15,8 +15,8 @@ def get_real_tp_coords():
             return row
     except Exception:
         pass
-    # fallback координаты
     return (60.005629, 30.261240)
+
 
 def calculate_route_cost(tp_coords, station_coords, power_kw):
     dx = (tp_coords[0] - station_coords[0]) * 111000
@@ -35,6 +35,7 @@ def calculate_route_cost(tp_coords, station_coords, power_kw):
         "description": f"Расчёт сметы, трасса {round(distance_m ,2)} м, мощность {power_kw} кВт"
     }
 
+
 @app.route('/calculate')
 def calculate():
     power_kw = float(request.args.get('power_kw', 100))
@@ -43,15 +44,52 @@ def calculate():
     result = calculate_route_cost(tp_coords, station_coords, power_kw)
     return jsonify(result)
 
+
 @app.route('/heatmap')
 def heatmap():
     try:
         conn = sqlite3.connect('sourcedb.db')
         c = conn.cursor()
-        c.execute("SELECT latitude, longitude, intensity FROM heatmap LIMIT 100")
+        c.execute("SELECT latitude, longitude, intensity FROM heatmap ORDER BY id")
         rows = c.fetchall()
         conn.close()
         data = [{'latitude': r[0], 'longitude': r[1], 'intensity': r[2]} for r in rows]
+        return jsonify(data)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+def get_ezs_list():
+    conn = sqlite3.connect('sourcedb.db')
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, name, station_type, power FROM ezs_calculator_ezsstation
+        WHERE power IS NOT NULL AND power > 0
+    """)
+    rows = cursor.fetchall()
+    conn.close()
+    return [{"id": r[0], "name": r[1], "station_type": r[2], "power": r[3]} for r in rows]
+
+
+@app.route('/api/ezs_list')
+def api_ezs_list():
+    data = get_ezs_list()
+    return jsonify(data)
+
+@app.route('/api/tpplacement')
+def tpplacement():
+    try:
+        conn = sqlite3.connect('sourcedb.db')
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT 
+                row, column, name, network_district, region, address, power, load, distance, voltage_class
+            FROM ezs_calculator_tpplacement
+        """)
+        rows = cur.fetchall()
+        conn.close()
+        data = [dict(row) for row in rows]
         return jsonify(data)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
